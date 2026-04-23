@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sant Jordi: La Batalla Final</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a2e1a;
+            font-family: 'MedievalSharp', cursive, serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle, #3d5a37 0%, #1a2e1a 100%);
+        }
+        canvas {
+            background-color: #2d4a27;
+            border: 6px solid #d4af37;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            max-width: 95vw;
+            max-height: 70vh;
+        }
+        .ui-panel {
+            position: absolute;
+            top: 20px;
+            display: flex;
+            gap: 20px;
+            z-index: 5;
+        }
+        .stat-box {
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 8px;
+            border: 1px solid #c0392b;
+            min-width: 120px;
+        }
+        .hp-bar-bg {
+            width: 100%;
+            height: 10px;
+            background: #333;
+            margin-top: 5px;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        .hp-bar-fill {
+            height: 100%;
+            background: #e74c3c;
+            border-radius: 5px;
+            transition: width 0.2s;
+        }
+        #overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            text-align: center;
+        }
+        .modal {
+            background: #2c3e50;
+            padding: 40px;
+            border: 4px solid #d4af37;
+            border-radius: 20px;
+            max-width: 500px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        .btn {
+            background: #d4af37;
+            color: #2c3e50;
+            padding: 12px 25px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            margin: 10px;
+            border: none;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+        .btn:hover { 
+            background: #f1c40f;
+            transform: scale(1.05);
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            color: rgba(255,255,255,0.7);
+            font-size: 0.9rem;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+        @keyframes blood-to-rose {
+            0% { transform: scale(0); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .victory-rose {
+            font-size: 100px;
+            animation: blood-to-rose 2s ease-out forwards;
+            display: block;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-panel">
+        <div class="stat-box">
+            <div>Sant Jordi</div>
+            <div class="hp-bar-bg"><div id="knight-hp" class="hp-bar-fill" style="width: 100%; background: #3498db;"></div></div>
+        </div>
+        <div class="stat-box">
+            <div>Princesa</div>
+            <div class="hp-bar-bg"><div id="princess-hp" class="hp-bar-fill" style="width: 100%; background: #f192ea;"></div></div>
+        </div>
+        <div class="stat-box">
+            <div>Drac (Nivell <span id="lvl-display">1</span>)</div>
+            <div class="hp-bar-bg"><div id="dragon-hp" class="hp-bar-fill" style="width: 100%;"></div></div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="overlay">
+        <!-- Pantalla inicial -->
+        <div id="start-modal" class="modal">
+            <h1 class="text-4xl font-bold mb-4 text-yellow-500">Sant Jordi contra el Drac</h1>
+            <p class="mb-6">Ajuda en Sant Jordi a salvar la princesa! <br> Esquiva el foc i ataca el drac amb la llança.</p>
+            <button class="btn" onclick="startGame()">Començar Partida</button>
+        </div>
+
+        <!-- Pantalla de victòria (nivells 1-4) -->
+        <div id="victory-modal" class="modal" style="display: none;">
+            <h1 class="text-4xl font-bold mb-4 text-green-400">NIVELL COMPLETAT!</h1>
+            <p id="victory-msg" class="mb-4"></p>
+            <button id="next-btn" class="btn" onclick="nextLevel()">Següent Nivell</button>
+        </div>
+
+        <!-- Pantalla final (nivell 5) -->
+        <div id="final-victory-modal" class="modal" style="display: none;">
+            <h1 class="text-4xl font-bold mb-4 text-yellow-400">FELICITATS!</h1>
+            <p class="mb-2">Has derrotat el drac definitivament.</p>
+            <div class="victory-rose">🌹</div>
+            <div class="text-6xl mb-6">🤴👸</div>
+            <p class="mb-6 italic text-sm">De la sang del drac n'ha nascut una rosa per a la princesa.</p>
+            <button class="btn" onclick="resetToBeginning()">Tornar a jugar (Nivell 1)</button>
+        </div>
+
+        <!-- Pantalla de derrota -->
+        <div id="defeat-modal" class="modal" style="display: none;">
+            <h1 class="text-4xl font-bold mb-4 text-red-500">DERROTA</h1>
+            <div class="text-8xl mb-4">🐉</div>
+            <p class="mb-6">El drac ha estat més fort aquesta vegada...</p>
+            <button class="btn" onclick="restartLevel()">Tornar a intentar</button>
+        </div>
+    </div>
+
+    <div class="controls-hint">Fes servir les Fletxes per moure't • Ataca apropant-te al drac</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    const WIDTH = 800;
+    const HEIGHT = 500;
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+
+    let level = 1;
+    let gameActive = false;
+    let knight, princess, dragon, fireballs;
+    let keys = {};
+    let animationId;
+
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    class Entity {
+        constructor(x, y, size, emoji, hp, speed) {
+            this.x = x;
+            this.y = y;
+            this.size = size;
+            this.emoji = emoji;
+            this.maxHp = hp;
+            this.hp = hp;
+            this.speed = speed;
+        }
+        draw() {
+            ctx.font = `${this.size}px serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(this.emoji, this.x, this.y);
+        }
+    }
+
+    class Fireball {
+        constructor(x, y, targetX, targetY, speed) {
+            this.x = x;
+            this.y = y;
+            let angle = Math.atan2(targetY - y, targetX - x);
+            this.vx = Math.cos(angle) * speed;
+            this.vy = Math.sin(angle) * speed;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+        }
+        draw() {
+            ctx.font = '24px serif';
+            ctx.fillText('🔥', this.x, this.y);
+        }
+    }
+
+    function initLevel() {
+        knight = new Entity(100, HEIGHT/2, 45, '🏇', 100, 5);
+        princess = new Entity(200, HEIGHT/2, 35, '👸', 50, 2.5);
+        
+        // Progressió de dificultat
+        const dragonHP = 50 + (level * 50);
+        const dragonSpeed = 1.4 + (level * 0.4);
+        
+        dragon = new Entity(700, HEIGHT/2, 75, '🐉', dragonHP, dragonSpeed);
+        fireballs = [];
+        document.getElementById('lvl-display').innerText = level;
+        updateUI();
+    }
+
+    function startGame() {
+        level = 1;
+        runGameInstance();
+    }
+
+    function restartLevel() {
+        runGameInstance();
+    }
+
+    function nextLevel() {
+        level++;
+        runGameInstance();
+    }
+
+    function resetToBeginning() {
+        level = 1;
+        document.getElementById('final-victory-modal').style.display = 'none';
+        runGameInstance();
+    }
+
+    function runGameInstance() {
+        cancelAnimationFrame(animationId);
+        initLevel();
+        // Amagar tots els modals
+        document.getElementById('overlay').style.display = 'none';
+        document.getElementById('start-modal').style.display = 'none';
+        document.getElementById('victory-modal').style.display = 'none';
+        document.getElementById('defeat-modal').style.display = 'none';
+        document.getElementById('final-victory-modal').style.display = 'none';
+        
+        gameActive = true;
+        gameLoop();
+    }
+
+    function updateUI() {
+        document.getElementById('knight-hp').style.width = `${Math.max(0, (knight.hp / knight.maxHp) * 100)}%`;
+        document.getElementById('princess-hp').style.width = `${Math.max(0, (princess.hp / princess.maxHp) * 100)}%`;
+        document.getElementById('dragon-hp').style.width = `${Math.max(0, (dragon.hp / dragon.maxHp) * 100)}%`;
+    }
+
+    function gameLoop() {
+        if (!gameActive) return;
+
+        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+        // 1. Moviment Cavaller
+        if (keys['ArrowUp']) knight.y -= knight.speed;
+        if (keys['ArrowDown']) knight.y += knight.speed;
+        if (keys['ArrowLeft']) knight.x -= knight.speed;
+        if (keys['ArrowRight']) knight.x += knight.speed;
+        knight.x = Math.max(30, Math.min(WIDTH - 30, knight.x));
+        knight.y = Math.max(30, Math.min(HEIGHT - 30, knight.y));
+
+        // 2. Moviment Drac
+        let d2pDist = Math.hypot(princess.x - dragon.x, princess.y - dragon.y);
+        if (d2pDist > 100) {
+            dragon.x += (princess.x - dragon.x) / d2pDist * dragon.speed;
+            dragon.y += (princess.y - dragon.y) / d2pDist * dragon.speed;
+        }
+
+        // Atac del drac (bola de foc)
+        if (Math.random() < 0.01 + (level * 0.006)) {
+            let target = Math.random() > 0.4 ? knight : princess;
+            fireballs.push(new Fireball(dragon.x, dragon.y, target.x, target.y, 4 + level));
+        }
+
+        // 3. Moviment Princesa (Fuig del drac)
+        princess.x += Math.sin(Date.now() / 600) * 1.5;
+        princess.y += Math.cos(Date.now() / 600) * 1.5;
+        if (d2pDist < 160) {
+            princess.x -= (dragon.x - princess.x) / d2pDist * 2.2;
+            princess.y -= (dragon.y - princess.y) / d2pDist * 2.2;
+        }
+        princess.x = Math.max(40, Math.min(WIDTH - 40, princess.x));
+        princess.y = Math.max(40, Math.min(HEIGHT - 40, princess.y));
+
+        // 4. Combat Llança (Apropant-se al drac)
+        let k2dDist = Math.hypot(knight.x - dragon.x, knight.y - dragon.y);
+        if (k2dDist < 90) {
+            dragon.hp -= 0.7; // Mal per frame
+            ctx.strokeStyle = '#d4af37';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(knight.x, knight.y);
+            ctx.lineTo(dragon.x, dragon.y);
+            ctx.stroke();
+        }
+
+        // 5. Projectils de Foc
+        for (let i = fireballs.length - 1; i >= 0; i--) {
+            let f = fireballs[i];
+            f.update();
+            f.draw();
+
+            if (Math.hypot(f.x - knight.x, f.y - knight.y) < 30) {
+                knight.hp -= 8;
+                fireballs.splice(i, 1);
+            } else if (Math.hypot(f.x - princess.x, f.y - princess.y) < 25) {
+                princess.hp -= 12;
+                fireballs.splice(i, 1);
+            } else if (f.x < -50 || f.x > WIDTH + 50 || f.y < -50 || f.y > HEIGHT + 50) {
+                fireballs.splice(i, 1);
+            }
+        }
+
+        // 6. Dibuix d'entitats
+        princess.draw();
+        dragon.draw();
+        knight.draw();
+        updateUI();
+
+        // 7. Condicions de finalització
+        if (knight.hp <= 0 || princess.hp <= 0) {
+            endGame(false);
+        } else if (dragon.hp <= 0) {
+            endGame(true);
+        } else {
+            animationId = requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function endGame(win) {
+        gameActive = false;
+        document.getElementById('overlay').style.display = 'flex';
+        
+        if (win) {
+            if (level < 5) {
+                // Victòria parcial (Nivells 1-4)
+                document.getElementById('victory-modal').style.display = 'block';
+                document.getElementById('victory-msg').innerText = `Has vençut el drac del Nivell ${level}. Prepareu-vos pel següent!`;
+            } else {
+                // Victòria final (Nivell 5)
+                document.getElementById('final-victory-modal').style.display = 'block';
+            }
+        } else {
+            // Derrota
+            document.getElementById('defeat-modal').style.display = 'block';
+        }
+    }
+
+    // Inicialització inicial al carregar
+    initLevel();
+    knight.draw();
+    princess.draw();
+    dragon.draw();
+</script>
+
+</body>
+</html>
